@@ -1,0 +1,49 @@
+name: robotdog_app
+description: Robot Dog Remote Control App
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.0.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  
+  # UI组件
+  cupertino_icons: ^1.0.6
+  flutter_svg: ^2.0.9
+  
+  # 网络请求
+  http: ^1.1.0
+  web_socket_channel: ^2.4.0
+  
+  # 状态管理
+  provider: ^6.1.1
+  
+  # 蓝牙通信
+  flutter_blue_plus: ^1.31.0
+  
+  # 视频流
+  flutter_webrtc: ^0.9.48
+  
+  # 语音输入
+  speech_to_text: ^6.6.0
+  permission_handler: ^11.2.0
+  
+  # 数据存储
+  shared_preferences: ^2.2.2
+  
+  # 传感器数据可视化
+  fl_chart: ^0.65.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^3.0.1
+
+flutter:
+  uses-material-design: true
+  
+  assets:
+    - assets/images/
+    - assets/icons/

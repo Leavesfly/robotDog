@@ -1,0 +1,56 @@
+# ESP-IDF 构建产物
+robotDog_agent/build/
+robotDog_agent/sdkconfig
+robotDog_agent/sdkconfig.old
+robotDog_agent/.vscode/
+robotDog_agent/.idea/
+
+# Flutter 构建产物
+robotDog_app/.dart_tool/
+robotDog_app/.flutter-plugins
+robotDog_app/.flutter-plugins-dependencies
+robotDog_app/.packages
+robotDog_app/build/
+robotDog_app/ios/Flutter/Generated.xcconfig
+robotDog_app/ios/Flutter/flutter_export_environment.sh
+robotDog_app/ios/Pods/
+robotDog_app/ios/.symlinks/
+robotDog_app/android/.gradle/
+robotDog_app/android/app/debug/
+robotDog_app/android/app/profile/
+robotDog_app/android/app/release/
+
+# Python 虚拟环境和缓存
+robotDog_cloud/__pycache__/
+robotDog_cloud/*.pyc
+robotDog_cloud/.venv/
+robotDog_cloud/venv/
+robotDog_cloud/.pytest_cache/
+robotDog_cloud/.mypy_cache/
+
+# 日志文件
+*.log
+*.log.*
+
+# 操作系统文件
+.DS_Store
+Thumbs.db
+
+# IDE 配置
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# 环境配置（包含敏感信息）
+.env
+.env.local
+*.key
+*.pem
+
+# 临时文件
+*.tmp
+*.bak
+*.backup
+CMakeLists_component.txt
