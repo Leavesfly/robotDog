@@ -40,6 +40,7 @@ enum class AgentState {
  * @brief 任务配置
  */
 struct TaskConfig {
+    std::string task_id;                // 任务ID（云端分配，可选）
     std::string task_description;       // 任务描述(自然语言)
     int max_steps;                      // 最大允许步数
     int timeout_seconds;                // 超时时间(秒)
@@ -66,6 +67,7 @@ struct TaskConfig {
     
     // 默认构造
     TaskConfig() : 
+        task_id(""),
         max_steps(30),
         timeout_seconds(300),
         enable_vision(true),

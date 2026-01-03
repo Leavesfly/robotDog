@@ -68,6 +68,8 @@ class RobotInfo(BaseModel):
     model: str
     firmware_version: str
     last_seen: datetime
+    run_mode: Optional[str] = "ONLINE_FULL"  # 运行模式：ONLINE_FULL / ONLINE_DEGRADED / OFFLINE_SAFE
+    mode_updated_at: Optional[datetime] = None  # 模式更新时间
 
 class SensorData(BaseModel):
     robot_id: str
@@ -79,6 +81,48 @@ class SensorData(BaseModel):
     temperature: Optional[float] = None
     current: Optional[float] = None
 
+class TelemetryData(BaseModel):
+    robot_id: str
+    timestamp: datetime
+    location: Optional[Dict[str, float]] = None  # {x, y, z}
+    velocity: Optional[Dict[str, float]] = None
+    state: str
+
+class RobotObservation(BaseModel):
+    """机器人统一观测模型（整合 SensorData + TelemetryData）"""
+    robot_id: str
+    timestamp: datetime
+    task_id: Optional[str] = None  # 当前执行的任务ID
+    state: Optional[str] = None  # standing / walking / sitting
+    battery: float
+    imu: Optional[Dict[str, float]] = None  # {pitch, roll, yaw}
+    temperature: Optional[float] = None
+    current: Optional[float] = None
+    location: Optional[Dict[str, float]] = None  # {x, y, z}
+    velocity: Optional[Dict[str, float]] = None  # {vx, vy, vz}
+    
+    # 向下兼容：可以直接转换为 SensorData
+    def to_sensor_data(self) -> SensorData:
+        return SensorData(
+            robot_id=self.robot_id,
+            timestamp=self.timestamp,
+            battery=self.battery,
+            pitch=self.imu.get('pitch', 0.0) if self.imu else 0.0,
+            roll=self.imu.get('roll', 0.0) if self.imu else 0.0,
+            yaw=self.imu.get('yaw', 0.0) if self.imu else 0.0,
+            temperature=self.temperature,
+            current=self.current
+        )
+    
+    def to_telemetry_data(self) -> TelemetryData:
+        return TelemetryData(
+            robot_id=self.robot_id,
+            timestamp=self.timestamp,
+            location=self.location,
+            velocity=self.velocity,
+            state=self.state or "unknown"
+        )
+
 class CommandLog(BaseModel):
     robot_id: str
     timestamp: datetime
@@ -87,12 +131,15 @@ class CommandLog(BaseModel):
     success: bool
     response_time_ms: int
 
-class TelemetryData(BaseModel):
+class RobotEvent(BaseModel):
+    """统一事件模型"""
+    event_id: str  # 事件ID
     robot_id: str
+    task_id: Optional[str] = None
+    action_id: Optional[str] = None
+    type: str  # 事件类型：ROBOT_STATE_UPDATE / TASK_CREATED / ACTION_COMPLETED / ALERT_* 等
     timestamp: datetime
-    location: Optional[Dict[str, float]] = None  # {x, y, z}
-    velocity: Optional[Dict[str, float]] = None
-    state: str
+    payload: Dict[str, Any]  # 事件载荷
 
 # ============ 内存存储（生产环境应使用数据库）============
 
@@ -100,6 +147,7 @@ robots: Dict[str, RobotInfo] = {}
 sensor_history: Dict[str, List[SensorData]] = defaultdict(list)
 command_logs: Dict[str, List[CommandLog]] = defaultdict(list)
 telemetry_history: Dict[str, List[TelemetryData]] = defaultdict(list)
+event_history: Dict[str, List[RobotEvent]] = defaultdict(list)  # 事件历史
 
 # WebSocket连接管理
 class ConnectionManager:
@@ -199,6 +247,31 @@ async def upload_sensor_data(data: SensorData):
     
     return {"status": "success"}
 
+# 上传统一观测数据（新接口）
+@app.post("/api/observations/upload")
+async def upload_observation(obs: RobotObservation):
+    """接收机器人的统一观测数据，自动转换为 SensorData 和 TelemetryData"""
+    # 转换为 SensorData 存储
+    sensor_data = obs.to_sensor_data()
+    sensor_history[obs.robot_id].append(sensor_data)
+    if len(sensor_history[obs.robot_id]) > 10000:
+        sensor_history[obs.robot_id] = sensor_history[obs.robot_id][-10000:]
+    
+    # 转换为 TelemetryData 存储
+    telemetry_data = obs.to_telemetry_data()
+    telemetry_history[obs.robot_id].append(telemetry_data)
+    if len(telemetry_history[obs.robot_id]) > 5000:
+        telemetry_history[obs.robot_id] = telemetry_history[obs.robot_id][-5000:]
+    
+    # 广播给监听的客户端
+    await manager.broadcast(json.dumps({
+        "type": "observation_update",
+        "robot_id": obs.robot_id,
+        "data": obs.dict()
+    }))
+    
+    return {"status": "success"}
+
 # 获取传感器历史数据
 @app.get("/api/sensors/{robot_id}")
 async def get_sensor_history(
@@ -252,6 +325,58 @@ async def upload_telemetry(data: TelemetryData):
         telemetry_history[data.robot_id] = telemetry_history[data.robot_id][-5000:]
     
     return {"status": "success"}
+
+# 上传事件（新接口）
+@app.post("/api/events/upload")
+async def upload_event(event: RobotEvent):
+    """接收机器人上报的事件并广播"""
+    event_history[event.robot_id].append(event)
+    if len(event_history[event.robot_id]) > 1000:
+        event_history[event.robot_id] = event_history[event.robot_id][-1000:]
+    
+    # 广播事件
+    await manager.broadcast(json.dumps({
+        "type": "robot_event",
+        "event": event.dict()
+    }))
+    
+    return {"status": "success"}
+
+# 获取事件历史
+@app.get("/api/events/{robot_id}")
+async def get_event_history(robot_id: str, limit: int = 100):
+    if robot_id not in event_history:
+        return {"events": []}
+    
+    events = event_history[robot_id][-limit:]
+    return {"events": [e.dict() for e in events]}
+
+# 更新机器人运行模式
+@app.post("/api/robots/{robot_id}/mode")
+async def update_robot_mode(robot_id: str, mode: str):
+    """更新机器人的运行模式"""
+    if robot_id not in robots:
+        raise HTTPException(status_code=404, detail="Robot not found")
+    
+    if mode not in ["ONLINE_FULL", "ONLINE_DEGRADED", "OFFLINE_SAFE"]:
+        raise HTTPException(status_code=400, detail="Invalid mode")
+    
+    robots[robot_id].run_mode = mode
+    robots[robot_id].mode_updated_at = datetime.utcnow()
+    
+    # 广播模式变更事件
+    event = RobotEvent(
+        event_id=f"evt_{datetime.utcnow().strftime('%Y%m%dT%H%M%SZ')}_{robot_id}",
+        robot_id=robot_id,
+        task_id=None,
+        action_id=None,
+        type="MODE_CHANGED",
+        timestamp=datetime.utcnow(),
+        payload={"mode": mode}
+    )
+    await manager.broadcast(json.dumps({"type": "robot_event", "event": event.dict()}))
+    
+    return {"status": "success", "mode": mode}
 
 # 获取遥测数据
 @app.get("/api/telemetry/{robot_id}")
@@ -349,50 +474,63 @@ async def clear_llm_cache():
 
 # ===== ReAct 任务管理端点 =====
 
+class TaskCreateRequest(BaseModel):
+    robot_id: str
+    description: str
+    type: str = "CUSTOM"
+    created_by: str = "mobile_app"
+    metadata: Optional[Dict[str, Any]] = None
+
+class TaskUpdateRequest(BaseModel):
+    status: Optional[str] = None
+    error_message: Optional[str] = None
+
 @app.post("/api/tasks/create")
-async def create_task(robot_id: str, task_description: str):
-    """创建新任务"""
-    task_id = task_manager.create_task(robot_id, task_description)
+async def create_task_v2(request: TaskCreateRequest):
+    """创建新任务（统一协议版）"""
+    task_id = task_manager.create_task(
+        robot_id=request.robot_id,
+        description=request.description,
+        task_type=request.type,
+        created_by=request.created_by,
+        metadata=request.metadata
+    )
+    
+    # 广播任务创建事件
+    event = RobotEvent(
+        event_id=f"evt_{datetime.utcnow().strftime('%Y%m%dT%H%M%SZ')}_{task_id}",
+        robot_id=request.robot_id,
+        task_id=task_id,
+        action_id=None,
+        type="TASK_CREATED",
+        timestamp=datetime.utcnow(),
+        payload={
+            "task_id": task_id,
+            "type": request.type,
+            "description": request.description
+        }
+    )
+    await manager.broadcast(json.dumps({"type": "robot_event", "event": event.dict()}))
+    
     return {"status": "success", "task_id": task_id}
 
-@app.post("/api/tasks/{task_id}/step")
-async def add_task_step(task_id: str, step: ReActStep):
-    """添加任务执行步骤"""
+@app.put("/api/tasks/{task_id}")
+async def update_task(task_id: str, request: TaskUpdateRequest):
+    """更新任务状态"""
     try:
-        task_manager.add_step(task_id, step)
+        if request.status:
+            task_manager.update_task_status(task_id, request.status, request.error_message)
         return {"status": "success"}
     except ValueError as e:
         raise HTTPException(status_code=404, detail=str(e))
 
-@app.post("/api/tasks/{task_id}/complete")
-async def complete_task(
-    task_id: str,
-    success: bool,
-    error_message: Optional[str] = None
-):
-    """完成任务"""
-    try:
-        task_manager.complete_task(task_id, success, error_message)
-        return {"status": "success"}
-    except ValueError as e:
-        raise HTTPException(status_code=404, detail=str(e))
-
-@app.post("/api/tasks/upload")
-async def upload_task_execution(task: TaskExecution):
-    """上传完整任务执行记录"""
-    task_manager.tasks[task.task_id] = task
-    if task.robot_id not in task_manager.tasks_by_robot:
-        task_manager.tasks_by_robot[task.robot_id] = []
-    task_manager.tasks_by_robot[task.robot_id].append(task.task_id)
-    
-    # 更新统计
-    task_manager.total_tasks += 1
-    if task.success:
-        task_manager.successful_tasks += 1
-    elif task.status == "failed":
-        task_manager.failed_tasks += 1
-    
-    return {"status": "success", "task_id": task.task_id}
+@app.post("/api/tasks/{task_id}/assign")
+async def assign_task(task_id: str, robot_id: str):
+    """分配任务给机器人"""
+    success = task_manager.assign_task_to_robot(task_id, robot_id)
+    if not success:
+        raise HTTPException(status_code=400, detail="Cannot assign task")
+    return {"status": "success"}
 
 @app.get("/api/tasks/{task_id}")
 async def get_task(task_id: str):

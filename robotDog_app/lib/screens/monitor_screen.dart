@@ -26,6 +26,11 @@ class _MonitorScreenState extends State<MonitorScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          // 运行模式和告警
+          _buildModeCard(context, robotService),
+          
+          const SizedBox(height: 16),
+          
           // 电池电量
           Card(
             child: Padding(
@@ -361,5 +366,142 @@ class _MonitorScreenState extends State<MonitorScreen> {
         ),
       ),
     );
+  }
+  
+  Widget _buildModeCard(BuildContext context, RobotService robotService) {
+    // TODO: 从 robotService 获取当前模式，目前先硬编码为 ONLINE_FULL
+    final mode = 'ONLINE_FULL';
+    final battery = robotService.sensorData['battery'];
+    
+    Color modeColor;
+    IconData modeIcon;
+    String modeText;
+    
+    switch (mode) {
+      case 'ONLINE_FULL':
+        modeColor = Colors.green;
+        modeIcon = Icons.cloud_done;
+        modeText = '在线完整模式';
+        break;
+      case 'ONLINE_DEGRADED':
+        modeColor = Colors.orange;
+        modeIcon = Icons.cloud_queue;
+        modeText = '在线降级模式';
+        break;
+      case 'OFFLINE_SAFE':
+        modeColor = Colors.red;
+        modeIcon = Icons.cloud_off;
+        modeText = '离线安全模式';
+        break;
+      default:
+        modeColor = Colors.grey;
+        modeIcon = Icons.help;
+        modeText = '未知模式';
+    }
+    
+    // 检查告警
+    List<Map<String, dynamic>> alerts = [];
+    if (battery < 0.15) {
+      alerts.add({
+        'level': 'ERROR',
+        'message': '电量低于 15%，请尽快充电',
+        'icon': Icons.battery_alert,
+      });
+    } else if (battery < 0.3) {
+      alerts.add({
+        'level': 'WARNING',
+        'message': '电量较低，建议充电',
+        'icon': Icons.battery_std,
+      });
+    }
+    
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(modeIcon, color: modeColor, size: 28),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        modeText,
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                          color: modeColor,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        _getModeDescription(mode),
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: Colors.grey[600],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            if (alerts.isNotEmpty) ..[
+              const SizedBox(height: 12),
+              const Divider(),
+              const SizedBox(height: 8),
+              ...alerts.map((alert) => _buildAlertItem(alert)),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+  
+  Widget _buildAlertItem(Map<String, dynamic> alert) {
+    Color color;
+    switch (alert['level']) {
+      case 'ERROR':
+        color = Colors.red;
+        break;
+      case 'WARNING':
+        color = Colors.orange;
+        break;
+      default:
+        color = Colors.blue;
+    }
+    
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(
+        children: [
+          Icon(alert['icon'], color: color, size: 20),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              alert['message'],
+              style: TextStyle(color: color, fontSize: 13),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+  
+  String _getModeDescription(String mode) {
+    switch (mode) {
+      case 'ONLINE_FULL':
+        return '网络良好，云端 LLM 可用，支持复杂任务';
+      case 'ONLINE_DEGRADED':
+        return '网络不稳定，仅粗规划，限制任务复杂度';
+      case 'OFFLINE_SAFE':
+        return '几乎无网络，仅安全动作，不接新任务';
+      default:
+        return '';
+    }
   }
 }

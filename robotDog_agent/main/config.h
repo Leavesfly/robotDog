@@ -81,6 +81,16 @@
 #define SAFETY_MAX_PITCH        30.0f      // 最大俯仰角(度)
 #define SAFETY_MAX_ROLL         30.0f      // 最大横滚角(度)
 
+// 运行模式配置
+#define MODE_DEGRADED_RSSI      -70        // RSSI阈值：低于此值进入 DEGRADED 模式
+#define MODE_OFFLINE_RSSI       -85        // RSSI阈值：低于此值进入 OFFLINE_SAFE 模式
+#define MODE_DEGRADED_RTT_MS    2000       // RTT阈值：大于此值进入 DEGRADED 模式
+#define MODE_CHECK_INTERVAL_MS  10000      // 模式检查间隔(10秒)
+
+// 各模式下的行为约束
+#define OFFLINE_ALLOW_NEW_TASK  false      // OFFLINE_SAFE 模式是否允许新任务
+#define DEGRADED_MAX_TASK_STEPS 10         // DEGRADED 模式最大任务步数
+
 // 性能配置
 #define PERCEPTION_CACHE_MS     500        // 感知缓存时间(毫秒)
 #define LLM_TIMEOUT_MS          10000      // LLM超时(毫秒)

@@ -288,8 +288,14 @@ class RobotService extends ChangeNotifier {
     }
   }
   
-  // 发送命令
-  Future<bool> sendCommand(String action, {Map<String, dynamic>? params}) async {
+  // 发送命令（扩展版）
+  Future<bool> sendCommand(
+    String action, {
+    Map<String, dynamic>? params,
+    String? taskId,      // 新增：任务ID（可选）
+    String? actionId,    // 新增：动作ID（可选）
+    String? robotId,     // 新增：机器人id（可选）
+  }) async {
     if (!_isConnected) {
       debugPrint('Not connected');
       return false;
@@ -302,6 +308,10 @@ class RobotService extends ChangeNotifier {
       final body = {
         'action': action,
         if (params != null) 'params': params,
+        if (taskId != null) 'task_id': taskId,
+        if (actionId != null) 'action_id': actionId,
+        if (robotId != null) 'robot_id': robotId,
+        'timestamp': DateTime.now().toUtc().toIso8601String(),
       };
       
       if (_connectionType == ConnectionType.wifi) {

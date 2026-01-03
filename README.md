@@ -20,18 +20,19 @@
 
 ## 📋 项目简介
 
-RobotDog 是一个完整的四足机器狗智能控制系统，采用**具身AI (Embodied AI)** 和 **ReAct (Reasoning + Acting)** 架构，使机器狗能够通过自然语言理解任务、自主推理决策并执行复杂动作。
+RobotDog 是一个完整的四足机器狗智能控制系统，采用**具身AI (Embodied AI)** 和 **ReAct (Reasoning + Acting)** 架构，使机器狗能够通过自然语言理解任务、自主推理决策并执行复杂动作。项目包含三个核心子系统：**嵌入式智能体**、**移动端控制APP** 和 **云端智能服务**，构成完整的端云协同解决方案。
 
-### 核心特性
+### 🌟 核心特性
 
 - 🧠 **纯ReAct智能体架构** - 摒弃传统状态机，采用"观察-推理-行动"循环
 - 🗣️ **自然语言控制** - 直接用语言描述任务，无需编程
 - 🎤 **语音唤醒交互** - 支持"Hi Dog"唤醒词，自然对话
-- 🤖 **多模态感知** - 集成视觉、听觉、本体感知
-- 📱 **跨平台移动端** - Flutter开发的iOS/Android控制APP
-- ☁️ **云端数据分析** - 实时遥测、性能分析、异常检测
+- 👁️ **多模态感知** - 集成视觉、听觉、本体感知
+- 📱 **跨平台移动端** - Flutter开发的iOS/Android控制APP（已完成7项功能增强）
+- ☁️ **云端智能服务** - LLM代理、ReAct任务、MCP工具、语音/视频服务
 - 🔍 **完全可解释** - 每个决策都有完整的思考链
 - 🛡️ **内置安全机制** - 电量、姿态、障碍物自动检查
+- 🔄 **端云协同** - 嵌入式+移动端+云端三位一体
 
 ### 技术亮点
 
@@ -111,16 +112,25 @@ AgentCore (智能体大脑)
 - ✅ 内置安全检查和故障恢复
 - ✅ 完整的思考链可追溯
 
-#### 2. 📱 robotDog_app (移动端控制)
+#### 2. 📱 robotDog_app (移动端控制APP)
 
 **技术栈**: Flutter 3.x + Provider状态管理
 
-**主要功能**:
-- 🎮 **实时控制**: 方向盘、姿态、特殊动作控制
-- 📊 **数据监控**: 电池、IMU姿态、传感器趋势图
-- 🎤 **语音输入**: 语音转文字任务控制
-- 📹 **视频流**: 实时摄像头视频显示
-- 🔗 **多连接方式**: WiFi HTTP/WebSocket + 蓝牙BLE
+**已完成7项核心功能**:
+
+1. ⭐ **运动控制统一** - 更新为 `walk(speed, direction)` 和 `turn(rate)` 统一接口
+2. 🎤 **语音控制** - 集成 speech_to_text，支持中文识别
+3. 📹 **视频流显示** - WebRTC 实时摄像头画面
+4. 📡 **蓝牙BLE控制** - 设备扫描、连接、指令发送
+5. 📊 **传感器图表** - 实时数据动态图表 (fl_chart)
+6. 🎬 **动作录制回放** - 录制、保存、回放控制序列
+7. 💾 **数据持久化** - shared_preferences 本地存储
+
+**技术架构**:
+- 状态管理: Provider
+- 服务层解耦: RobotService、VoiceService、VideoService等
+- 数据持久化: StorageService (shared_preferences)
+- 连接方式: WiFi (HTTP/WebSocket) + 蓝牙BLE
 
 **界面设计**:
 ```
@@ -140,26 +150,48 @@ HomeScreen (主页)
           └─ Preferences (偏好设置)
 ```
 
-#### 3. ☁️ robotDog_cloud (云端服务)
+#### 3. ☁️ robotDog_cloud (云端智能服务)
 
-**技术栈**: FastAPI + PostgreSQL + WebSocket
+**技术栈**: FastAPI + PostgreSQL + Redis + WebSocket
 
-**核心功能**:
-- 📈 **数据分析**
-  - 电池趋势预测与耗尽时间估算
-  - IMU稳定性分析与抖动检测
-  - 指令成功率与响应时间统计
-  - 使用模式分析 (活跃时段、高频动作)
-  
-- 💾 **数据存储**
-  - 传感器数据时序存储
-  - 指令日志记录
-  - 遥测数据采集
-  
-- 🔄 **实时通信**
-  - WebSocket实时数据推送
-  - 多机器人并发连接
-  - 状态广播
+**8大核心服务**:
+
+1. 🤖 **LLM代理服务** (llm_proxy.py)
+   - 统一LLM API接口 (通义千问/GPT-4/Claude)
+   - 请求缓存和队列管理
+   - Token计数和成本统计
+
+2. 🔄 **ReAct任务管理** (react_task_manager.py)
+   - 云端ReAct任务执行引擎
+   - 任务生命周期管理
+   - 完整思考链记录
+
+3. 🛠️ **MCP工具服务** (mcp_tools.py)
+   - 工具注册表和调用执行
+   - 内置工具: 搜索、计算、天气查询等
+
+4. 🎤 **语音服务** (voice_service.py)
+   - ASR语音识别 (Whisper API)
+   - TTS语音合成
+   - 说话人识别
+
+5. 📹 **视频流服务** (video_service.py)
+   - WebRTC信令服务器
+   - AI视频分析 (目标检测/人脸识别)
+   - 视频录制
+
+6. 📈 **数据分析** (analytics.py)
+   - 电池趋势预测
+   - IMU稳定性分析
+   - 性能统计和评分
+
+7. 🔄 **OTA升级服务** (ota_service.py)
+   - 固件版本管理
+   - 分段上传和增量更新
+
+8. 📚 **RAG知识库** (rag_service.py)
+   - 文档向量化和检索
+   - 知识库问答
 
 **API端点**:
 ```
@@ -496,20 +528,38 @@ robotDog/
 
 ## 📚 文档
 
-### 核心文档
+### 📝 子项目 README
 
-- **[robotDog_agent/README.md](robotDog_agent/README.md)** - 嵌入式Agent详细说明
-- **[robotDog_agent/docs/ARCHITECTURE_DESIGN.md](robotDog_agent/docs/ARCHITECTURE_DESIGN.md)** - 系统架构设计
-- **[robotDog_agent/docs/01_快速开始.md](robotDog_agent/docs/01_快速开始.md)** - 快速入门指南
-- **[robotDog_agent/docs/唤醒词检测说明.md](robotDog_agent/docs/唤醒词检测说明.md)** - 语音唤醒功能
-- **[robotDog_app/README.md](robotDog_app/README.md)** - 移动端APP说明
-- **[robotDog_cloud/README.md](robotDog_cloud/README.md)** - 云端服务说明
+- **[🤖 robotDog_agent/README.md](robotDog_agent/README.md)** - 嵌入式智能体详细说明
+  - ReAct架构设计
+  - 硬件配置和开发指南
+  - API配置 (通义千问/OpenAI)
+  - 27种动作详细说明
+  - 调试技巧和性能指标
 
-### 技术文档
+- **[📱 robotDog_app/README.md](robotDog_app/README.md)** - 移动端APP详细说明
+  - 7项核心功能完成情况
+  - 运动控制统一接口说明
+  - 语音/视频/BLE功能使用
+  - 动作录制和数据持久化
+  - Flutter开发和调试指南
 
+- **[☁️ robotDog_cloud/README.md](robotDog_cloud/README.md)** - 云端服务详细说明
+  - 8大核心服务架构
+  - LLM代理和ReAct任务管理
+  - MCP工具/语音/视频服务
+  - 数据分析和OTA升级
+  - FastAPI开发和部署指南
+
+### 📖 robotDog_agent 核心文档
+
+- **[架构设计](robotDog_agent/docs/ARCHITECTURE_DESIGN.md)** - 系统架构详细设计
+- **[快速开始](robotDog_agent/docs/01_快速开始.md)** - 新手入门指南
+- **[唤醒词检测说明](robotDog_agent/docs/唤醒词检测说明.md)** - 🆕 语音唤醒功能 (重要)
+- **[功能补充总结](robotDog_agent/docs/功能补充总结.md)** - ✅ 最新补充完成情况 (推荐阅读)
+- **[功能对比分析](robotDog_agent/docs/FEATURE_COMPARISON.md)** - 与传统方案对比
+- **[烧录指南](robotDog_agent/docs/烧录指南.md)** - 固件烧录详细步骤
 - **[项目总结](robotDog_agent/docs/项目总结.md)** - 完整项目回顾
-- **[烧录指南](robotDog_agent/docs/烧录指南.md)** - 固件烧录教程
-- **[功能对比](robotDog_agent/docs/FEATURE_COMPARISON.md)** - 功能对比分析
 
 ---
 

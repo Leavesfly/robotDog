@@ -31,13 +31,22 @@ class Thought(BaseModel):
 
 class Action(BaseModel):
     """执行动作"""
-    action_type: str  # 动作类型
+    action_id: Optional[str] = None  # 动作ID（格式：task_id_step_N）
+    action_type: str  # 动作类型（对应 name）
     params: Optional[Dict[str, Any]] = None  # 动作参数
-    success: bool  # 是否成功
+    status: str = "PENDING"  # 状态：PENDING / RUNNING / SUCCESS / FAILED
     result: Optional[str] = None  # 执行结果
+    error_code: Optional[str] = None  # 错误代码
     error_message: Optional[str] = None  # 错误信息
-    execution_time_ms: float  # 执行时长
-    timestamp: datetime
+    started_at: Optional[datetime] = None  # 开始时间
+    finished_at: Optional[datetime] = None  # 结束时间
+    execution_time_ms: float = 0.0  # 执行时长
+    timestamp: datetime  # 记录时间
+    
+    # 向下兼容旧字段
+    @property
+    def success(self) -> bool:
+        return self.status == "SUCCESS"
 
 class ReActStep(BaseModel):
     """ReAct 单步记录"""
@@ -51,19 +60,33 @@ class TaskExecution(BaseModel):
     """任务执行记录"""
     task_id: str
     robot_id: str
-    task_description: str  # 任务描述
-    status: str  # running, success, failed, timeout
-    steps: List[ReActStep]  # 执行步骤
-    start_time: datetime
+    type: str = "CUSTOM"  # 任务类型：NAVIGATE / PATROL / INSPECT / FETCH_OBJECT / CUSTOM
+    description: str = ""  # 任务描述（兼容旧字段 task_description）
+    status: str = "PENDING"  # 状态：PENDING / RUNNING / COMPLETED / FAILED / CANCELLED
+    created_by: str = "unknown"  # 创建来源：mobile_app / voice / cloud_console / local_rule
+    created_at: datetime  # 创建时间（兼容旧字段 start_time）
+    updated_at: Optional[datetime] = None  # 更新时间
+    metadata: Optional[Dict[str, Any]] = None  # 元数据（priority, source_session_id等）
+    
+    steps: List[ReActStep] = []  # 执行步骤
     end_time: Optional[datetime] = None
     total_time_ms: Optional[float] = None
     success: bool = False
     error_message: Optional[str] = None
     
-    # 元数据
+    # LLM元数据
     llm_model: Optional[str] = None
     total_llm_calls: int = 0
     total_tokens: int = 0
+    
+    # 向下兼容旧字段
+    @property
+    def task_description(self) -> str:
+        return self.description
+    
+    @property
+    def start_time(self) -> datetime:
+        return self.created_at
 
 class TaskTemplate(BaseModel):
     """任务模板"""
@@ -93,18 +116,33 @@ class ReActTaskManager:
         self.successful_tasks = 0
         self.failed_tasks = 0
     
-    def create_task(self, robot_id: str, task_description: str, task_id: Optional[str] = None) -> str:
+    def create_task(
+        self, 
+        robot_id: str, 
+        description: str, 
+        task_id: Optional[str] = None,
+        task_type: str = "CUSTOM",
+        created_by: str = "unknown",
+        metadata: Optional[Dict[str, Any]] = None
+    ) -> str:
         """创建新任务"""
         if not task_id:
-            task_id = f"{robot_id}_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
+            # 生成 ISO8601 格式的 task_id
+            timestamp = datetime.utcnow().strftime('%Y%m%dT%H%M%SZ')
+            task_id = f"{robot_id}_{timestamp}"
         
+        now = datetime.utcnow()
         task = TaskExecution(
             task_id=task_id,
             robot_id=robot_id,
-            task_description=task_description,
-            status="running",
-            steps=[],
-            start_time=datetime.now()
+            type=task_type,
+            description=description,
+            status="RUNNING",
+            created_by=created_by,
+            created_at=now,
+            updated_at=now,
+            metadata=metadata or {},
+            steps=[]
         )
         
         self.tasks[task_id] = task
@@ -119,6 +157,37 @@ class ReActTaskManager:
             raise ValueError(f"Task {task_id} not found")
         
         self.tasks[task_id].steps.append(step)
+        self.tasks[task_id].updated_at = datetime.utcnow()
+    
+    def update_task_status(self, task_id: str, status: str, error_message: Optional[str] = None):
+        """更新任务状态"""
+        if task_id not in self.tasks:
+            raise ValueError(f"Task {task_id} not found")
+        
+        task = self.tasks[task_id]
+        task.status = status
+        task.updated_at = datetime.utcnow()
+        if error_message:
+            task.error_message = error_message
+    
+    def assign_task_to_robot(self, task_id: str, robot_id: str) -> bool:
+        """分配任务给机器人"""
+        if task_id not in self.tasks:
+            return False
+        
+        task = self.tasks[task_id]
+        if task.status != "PENDING":
+            return False  # 只有 PENDING 状态才能分配
+        
+        task.robot_id = robot_id
+        task.status = "RUNNING"
+        task.updated_at = datetime.utcnow()
+        
+        # 添加到机器人任务列表
+        if task_id not in self.tasks_by_robot[robot_id]:
+            self.tasks_by_robot[robot_id].append(task_id)
+        
+        return True
     
     def complete_task(self, task_id: str, success: bool, error_message: Optional[str] = None):
         """完成任务"""
@@ -126,10 +195,11 @@ class ReActTaskManager:
             raise ValueError(f"Task {task_id} not found")
         
         task = self.tasks[task_id]
-        task.end_time = datetime.now()
-        task.total_time_ms = (task.end_time - task.start_time).total_seconds() * 1000
+        task.end_time = datetime.utcnow()
+        task.updated_at = task.end_time
+        task.total_time_ms = (task.end_time - task.created_at).total_seconds() * 1000
         task.success = success
-        task.status = "success" if success else "failed"
+        task.status = "COMPLETED" if success else "FAILED"
         task.error_message = error_message
         
         # 更新统计
